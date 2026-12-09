@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CipherVault — Confidential Guessing Game on Zama Protocol</title>
+<meta name="description" content="A vault hides one of 16 doors. The winning door is chosen on-chain by an encrypted CSPRNG and nobody can see it. Guess with encrypted inputs, read private hints, prove your win publicly. Built on the Zama Protocol (FHEVM), Sepolia testnet." />
+<link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">🔐</div>
+    <div>
+      <h1>CipherVault</h1>
+      <p class="tag">A confidential guessing game on the Zama Protocol · Sepolia testnet</p>
+    </div>
+  </div>
+  <div class="wallet-box">
+    <span id="netBadge" class="badge">Sepolia · 11155111</span>
+    <button id="connectBtn" class="btn primary">Connect wallet</button>
+    <span id="accountLabel" class="account"></span>
+  </div>
+</header>
+
+<main>
+  <section class="card status-card">
+    <div class="status-grid">
+      <div><span class="k">Round</span><span class="v" id="roundId">—</span></div>
+      <div><span class="k">State</span><span class="v" id="roundState">loading…</span></div>
+      <div><span class="k">Guesses</span><span class="v" id="guessCount">—</span></div>
+      <div><span class="k">Your guesses left</span><span class="v" id="guessesLeft">—</span></div>
+      <div><span class="k">Winner</span><span class="v mono" id="winnerLabel">—</span></div>
+      <div><span class="k">Revealed door</span><span class="v" id="revealedLabel">hidden</span></div>
+    </div>
+    <div class="actions">
+      <button id="startRoundBtn" class="btn" hidden>Start new round</button>
+      <button id="revealBtn" class="btn" hidden>Reveal target door</button>
+      <button id="refreshBtn" class="btn ghost">Refresh</button>
+    </div>
+    <p class="contract-line">Contract: <a id="contractLink" href="#" target="_blank" rel="noreferrer">—</a>
+      · <a id="blockscoutLink" href="#" target="_blank" rel="noreferrer">Blockscout</a>
+      · Need Sepolia ETH? <a href="https://cloud.google.com/application/web3/faucet" target="_blank" rel="noreferrer">Google Cloud faucet</a>
+      / <a href="https://sepolia-faucet.pk910.de" target="_blank" rel="noreferrer">pk910 PoW faucet</a></p>
+  </section>
+
+  <section class="card">
+    <h2>Pick a door</h2>
+    <p class="hint-text">Your pick is encrypted in your browser before it is sent. Nobody — not other players, not mempool watchers, not us — can see which door you chose. After the transaction, only <em>you</em> can decrypt your private hint: <b>OPEN</b> (exact), <b>HOT</b> (1–2 away), <b>WARM</b> (3–5 away), <b>COLD</b> (6+ away). You get 4 guesses per round. First exact guess wins — provably.</p>
+    <div id="doors" class="doors"></div>
+    <div class="actions">
+      <button id="guessBtn" class="btn primary" disabled>Submit encrypted guess</button>
+      <button id="claimBtn" class="btn win" hidden>🏆 Claim win (public proof)</button>
+    </div>
+    <p id="statusLine" class="status-line" role="status"></p>
+    <div id="myGuesses" class="my-guesses"></div>
+  </section>
+
+  <section class="card">
+    <h2>Leaderboard</h2>
+    <table id="board"><thead><tr><th>Player</th><th>Points</th></tr></thead><tbody></tbody></table>
+    <p class="hint-text">Points: 100 for winning on your 1st guess, 90 / 80 / 70 on later guesses.</p>
+  </section>
+
+  <section class="card prose">
+    <h2>How it works</h2>
+    <ol>
+      <li><b>Sealed target.</b> Starting a round calls <code>FHE.randEuint8(16)</code> on-chain. The winning door exists only as a ciphertext; the contract itself cannot read it, and the ACL grants decryption to no one during the round.</li>
+      <li><b>Encrypted guesses.</b> Your door number is encrypted client-side with a zero-knowledge proof of knowledge and sent as an FHEVM encrypted input. The contract compares ciphertexts (<code>FHE.eq</code>, distance via <code>FHE.select</code>) without ever seeing your pick.</li>
+      <li><b>Private hints.</b> The distance hint is a ciphertext whose ACL allows only you to decrypt it (user decryption with an EIP-712 permit). Your progress stays yours — rivals cannot copy the leader because they cannot see the leader's guesses or hints.</li>
+      <li><b>Provable fairness.</b> Every guess also stores an encrypted exact-flag that is publicly decryptable. To claim a win, anyone submits a KMS-signed decryption proof covering all flags up to the winning guess; the contract verifies with <code>FHE.checkSignatures</code> that every earlier flag is <i>false</i> and the winning flag is <i>true</i>. The winner is therefore the provably-first exact guesser in on-chain order — no trust in the operator, no forged wins.</li>
+      <li><b>Verified reveal.</b> When a round closes (win or 24h expiry), the target becomes publicly decryptable and its reveal is verified on-chain against the KMS proof. Everyone can audit that the sealed door never moved.</li>
+    </ol>
+    <h3>Why this game cannot exist on a transparent chain</h3>
+    <p>On a public chain the target would be readable from storage, guesses would be copyable from the mempool, and hints would leak every player's progress — the hunt would collapse into watching the explorer. CipherVault only works because the target, the guesses, and the hints stay encrypted while the fairness proof stays public.</p>
+    <h3>What stays encrypted, what is public</h3>
+    <table class="kv">
+      <tr><th>Value</th><th>Visibility</th><th>Why</th></tr>
+      <tr><td>Target door</td><td>Encrypted until round closes</td><td>Nobody can peek or move it mid-round</td></tr>
+      <tr><td>Your guesses</td><td>Encrypted inputs (ZKPoK)</td><td>No copycats from the mempool</td></tr>
+      <tr><td>Distance hints</td><td>Decryptable only by the guesser</td><td>Private progress, real strategy</td></tr>
+      <tr><td>Exact flags</td><td>Publicly decryptable</td><td>Anyone can verify the first exact guess</td></tr>
+      <tr><td>Guess order, winner, points</td><td>Public</td><td>Transparent scoring</td></tr>
+    </table>
+  </section>
+</main>
+
+<footer>
+  <p>CipherVault · Zama Developer Program Season 5: Confidential Gaming · Testnet only — no real funds. FHE operations can take a few seconds; decryption proofs come from the Zama relayer/KMS.</p>
+</footer>
+
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

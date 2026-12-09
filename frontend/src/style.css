@@ -1,0 +1,54 @@
+:root{
+  --bg:#0d1021; --card:#171b33; --card2:#1e2342; --text:#eef0ff; --muted:#a7add6;
+  --accent:#ffd60a; --accent2:#7c5cff; --good:#2ee6a8; --hot:#ff7847; --warm:#ffc247; --cold:#57b6ff;
+  --border:#2b3160;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#2a2f5e 0%,var(--bg) 55%);color:var(--text);min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 28px;flex-wrap:wrap}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{font-size:40px;background:var(--card2);border:1px solid var(--border);border-radius:14px;padding:8px 12px}
+h1{margin:0;font-size:30px;letter-spacing:.5px}
+.tag{margin:2px 0 0;color:var(--muted)}
+.wallet-box{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{background:var(--card2);border:1px solid var(--border);padding:6px 10px;border-radius:999px;font-size:13px;color:var(--muted)}
+.account{font-family:ui-monospace,monospace;font-size:13px;color:var(--muted)}
+main{max-width:980px;margin:0 auto;padding:0 20px 40px;display:flex;flex-direction:column;gap:18px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px 22px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+h2{margin:0 0 10px;font-size:20px}
+h3{margin:18px 0 6px}
+.status-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.status-grid .k{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.status-grid .v{font-size:17px;font-weight:600}
+.mono{font-family:ui-monospace,monospace;font-size:13px;word-break:break-all}
+.actions{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.btn{background:var(--card2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 16px;font-size:15px;cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--accent2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:linear-gradient(135deg,var(--accent2),#4f8cff);border:none;font-weight:700}
+.btn.win{background:linear-gradient(135deg,#ffb300,#ff7847);border:none;font-weight:800;color:#1a1200}
+.btn.ghost{background:transparent}
+.contract-line{color:var(--muted);font-size:13px;margin:14px 0 0}
+a{color:#9db4ff}
+.hint-text{color:var(--muted);line-height:1.55}
+.doors{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}
+.door{aspect-ratio:1;border-radius:14px;border:2px solid var(--border);background:linear-gradient(160deg,#232a52,#171c3a);color:var(--text);font-size:22px;font-weight:800;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .08s,border-color .08s}
+.door:hover:not(:disabled){transform:translateY(-2px);border-color:var(--accent)}
+.door:disabled{cursor:default;opacity:.85}
+.door.selected{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,214,10,.35)}
+.door .tier{font-size:12px;font-weight:700;letter-spacing:.06em}
+.door.t0{background:linear-gradient(160deg,#0d5c3f,#0a3d2a);border-color:var(--good)}
+.door.t1{background:linear-gradient(160deg,#6e2b12,#451c0c);border-color:var(--hot)}
+.door.t2{background:linear-gradient(160deg,#6e5312,#45350c);border-color:var(--warm)}
+.door.t3{background:linear-gradient(160deg,#123c5c,#0c2740);border-color:var(--cold)}
+.door.revealed{outline:3px solid var(--accent);outline-offset:2px}
+.status-line{min-height:22px;color:var(--accent);font-size:14px}
+.my-guesses{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.chip{background:var(--card2);border:1px solid var(--border);border-radius:999px;padding:6px 12px;font-size:13px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-size:14px}
+th{color:var(--muted)}
+.prose p,.prose li{line-height:1.6;color:#dfe3ff}
+code{background:#0b0e20;border:1px solid var(--border);padding:1px 6px;border-radius:6px;font-size:13px}
+footer{max-width:980px;margin:0 auto;padding:0 20px 30px;color:var(--muted);font-size:13px}
+@media(max-width:560px){.doors{grid-template-columns:repeat(4,1fr);gap:8px}.door{font-size:17px}}
