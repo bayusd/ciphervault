@@ -45,6 +45,20 @@ A vault hides one of 16 doors. The winning door is chosen on-chain by the FHEVM 
 3. Public-decrypt the exact flags via the relayer → `finalizeWin` with the KMS proof → `RoundWon`.
 4. Public-decrypt the target handle → `revealTarget` → `TargetRevealed`; the revealed door equals the winning guess.
 
+## Verified on Sepolia (9 Dec 2026)
+
+Round 1 was played end-to-end on the live contract with the relayer SDK:
+
+| Step | Evidence |
+|---|---|
+| Guess #0 — door 8 → private hint WARM | tx `0x0f3b92c98b78f98348adc655d6f26e17df49a84876c80196581f141abc4cc73c` |
+| Guess #1 — door 11 → private hint HOT | tx `0xc149d53507aafb66934aa17e06c2b9e6e79c873f07b9fcee191add18ebbefe53` |
+| Guess #2 — door 13 → private hint OPEN | tx `0xdb7bcf6cdfe112ba46a470fd1fe55b94704e6ea70a0316d01aab5e1b3a9dbe93` |
+| `finalizeWin` — KMS proof over exact flags `[false, false, true]` | tx `0x412c447aa1048345fdf77f41a5414928041a7e82a459e6626843af3645215ed2` |
+| `revealTarget` — target 13, matches the winning door | tx `0x23f395e11c76b594c93559181a4d5ad43994f37ad9ce8625d12708ebaed91450` |
+
+Winner scored 80 points (3 guesses). Round 2 is open for judges (start tx `0x7417a92d9a3aa24d5a83f6e88cfbfb2f97670d3306c64f8230913e0dae8b0e0d`). Contract source is verified on Sourcify (runtime match, 2026-12-09) and submitted to Blockscout/Etherscan via Sourcify's external verification.
+
 ## Repository layout
 
 - `contracts/CipherVault.sol` — the game contract (Solidity ^0.8.24, `@fhevm/solidity`).

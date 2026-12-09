@@ -7,7 +7,31 @@
 import { readFileSync } from "node:fs";
 import { ethers } from "ethers";
 import { createInstance, SepoliaConfig } from "@zama-fhe/relayer-sdk/node";
+import { setGlobalDispatcher, Agent, ProxyAgent } from "undici";
+const proxyUri = process.env.https_proxy || process.env.HTTPS_PROXY;
+setGlobalDispatcher(proxyUri
+  ? new ProxyAgent({ uri: proxyUri, headersTimeout: 600000, bodyTimeout: 600000, connectTimeout: 180000 })
+  : new Agent({ headersTimeout: 600000, bodyTimeout: 600000, connectTimeout: 180000 }));
 
+// Retry wrapper for relayer fetches: SDK aborts the whole request on one flaky GET.
+const _origFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  const u = typeof url === "string" ? url : url?.url ?? "";
+  if (!u.includes("relayer.testnet.zama.org")) return _origFetch(url, init);
+  let lastErr;
+  for (let i = 1; i <= 10; i++) {
+    try {
+      const r = await _origFetch(url, init);
+      if ([502, 503, 504].includes(r.status) && i < 10) { await new Promise((res) => setTimeout(res, 15000)); continue; }
+      return r;
+    } catch (e) {
+      lastErr = e;
+      console.log(`relayer fetch retry ${i}: ${e.message?.slice(0, 80)}`);
+      await new Promise((res) => setTimeout(res, 15000));
+    }
+  }
+  throw lastErr;
+};
 const RPC = process.env.SEPOLIA_RPC_URL;
 const CONTRACT = process.env.CIPHER_VAULT;
 if (!RPC || !CONTRACT) throw new Error("SEPOLIA_RPC_URL and CIPHER_VAULT are required");
@@ -17,21 +41,36 @@ let privateKey = keyFile.privateKey || keyFile.key || keyFile.private_key;
 if (privateKey && !privateKey.startsWith("0x")) privateKey = "0x" + privateKey;
 if (!privateKey) throw new Error("private key field not found in wallet-key.json");
 
+const RPCS = [RPC, "https://eth-sepolia.g.alchemy.com/v2/demo", "https://sepolia.gateway.tenderly.co", "https://1rpc.io/sepolia"];
+let rpcIdx = 0;
+async function rpcFetch(bodyObj) {
+  let lastErr;
+  for (let round = 0; round < 3; round++) {
+    for (let k = 0; k < RPCS.length; k++) {
+      const url = RPCS[(rpcIdx + k) % RPCS.length];
+      try {
+        const resp = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyObj), signal: AbortSignal.timeout(120000) });
+        const text = await resp.text();
+        const json = JSON.parse(text);
+        if (json.error && (json.id === null || /api key|unauthorized|authenticate/i.test(json.error.message || ""))) throw new Error("rpc auth/endpoint error: " + (json.error.message || ""));
+        rpcIdx = (rpcIdx + k) % RPCS.length;
+        return { json, status: resp.status, statusText: resp.statusText, headers: resp.headers, text };
+      } catch (e) { lastErr = e; }
+    }
+    await new Promise((r) => setTimeout(r, 10000));
+  }
+  throw lastErr;
+}
 const fetchReq = new ethers.FetchRequest(RPC);
 fetchReq.timeout = 180000;
 // The VM egress proxy is slow to establish tunnels; ethers' socket timeout
 // fires early through it. Route requests through global fetch instead.
 fetchReq.getUrlFunc = async (req) => {
-  const resp = await fetch(req.url, {
-    method: req.method,
-    headers: req.headers,
-    body: req.body ? Buffer.from(req.body) : undefined,
-    signal: AbortSignal.timeout(180000),
-  });
-  const body = new Uint8Array(await resp.arrayBuffer());
-  const headers = {};
-  resp.headers.forEach((v, k) => { headers[k] = v; });
-  return { statusCode: resp.status, statusMessage: resp.statusText, headers, body };
+  const bodyObj = JSON.parse(Buffer.from(req.body).toString());
+  const { status, statusText, headers, text } = await rpcFetch(bodyObj);
+  const hdrs = {};
+  headers.forEach((v, k) => { hdrs[k] = v; });
+  return { statusCode: status, statusMessage: statusText, headers: hdrs, body: new TextEncoder().encode(text) };
 };
 const provider = new ethers.JsonRpcProvider(fetchReq, 11155111, { staticNetwork: true });
 const wallet = new ethers.Wallet(privateKey, provider);
@@ -57,18 +96,22 @@ const vault = new ethers.Contract(CONTRACT, abi, wallet);
 // EIP-1193 provider over global fetch so the SDK's chain reads also survive the slow proxy.
 const eip1193 = {
   request: async ({ method, params }) => {
-    const resp = await fetch(RPC, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: params ?? [] }),
-      signal: AbortSignal.timeout(180000),
-    });
-    const json = await resp.json();
+    const { json } = await rpcFetch({ jsonrpc: "2.0", id: 1, method, params: params ?? [] });
     if (json.error) throw new Error(json.error.message || JSON.stringify(json.error));
     return json.result;
   },
 };
-const instance = await createInstance({ ...SepoliaConfig, network: eip1193 });
+let instance;
+for (let attempt = 1; attempt <= 6; attempt++) {
+  try {
+    instance = await createInstance({ ...SepoliaConfig, network: eip1193 });
+    break;
+  } catch (e) {
+    console.log(`createInstance attempt ${attempt} failed: ${e.message?.slice(0, 120)}`);
+    if (attempt === 6) throw e;
+    await new Promise((r) => setTimeout(r, 20000));
+  }
+}
 console.log("relayer instance ready");
 
 async function userDecrypt(handle) {
@@ -116,9 +159,19 @@ let winningIndex = -1;
 let winningDoor = -1;
 for (let attempt = used; attempt < 4; attempt++) {
   const door = candidates[Math.floor(candidates.length / 2)];
-  const input = instance.createEncryptedInput(CONTRACT, wallet.address);
-  input.add8(door);
-  const enc = await input.encrypt();
+  let enc;
+  for (let attempt = 1; attempt <= 12; attempt++) {
+    try {
+      const input = instance.createEncryptedInput(CONTRACT, wallet.address);
+      input.add8(door);
+      enc = await input.encrypt();
+      break;
+    } catch (e) {
+      console.log(`encrypt attempt ${attempt} failed: ${e.message?.slice(0, 120)}`);
+      if (attempt === 12) throw e;
+      await new Promise((r) => setTimeout(r, 20000));
+    }
+  }
   const tx = await vault.guess(enc.handles[0], enc.inputProof);
   const receipt = await tx.wait();
   const r = await vault.getRound(roundId);
